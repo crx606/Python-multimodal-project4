@@ -138,7 +138,7 @@ demo_data/images/n24_017ea726-ccc3-5ace-840d-11dac408bbea.jpg
 预期：
 
 - Top-1 返回 Row 08 的 caption / headline；
-- 匹配分数约 `0.812`；
+- 匹配分数约 `0.806`；
 - 分数柱状图第 8 根柱子高亮。
 
 ---
