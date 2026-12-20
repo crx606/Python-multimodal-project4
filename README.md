@@ -1,58 +1,209 @@
-# P4：NumPy 图文编码与检索（学生版）
+# Multimodal Retrieval Project 4
 
-完成真实 OpenCLIP ViT-B-32 的图像编码、文本编码、相似度和目标函数练习。学生模型代码直接来自课程原学生版：保留 **TODO-01 至 TODO-09，共 45 处步骤空位**。只填写 `image_encoder.py`、`text_encoder.py`、`clip.py` 中标记的步骤；预处理、已有步骤、参数和参考数据保持原样。
+基于 NumPy 复现 OpenCLIP ViT-B/32 的图像/文本编码器、图文相似度与对称对比损失，并扩展为 FastAPI + Uvicorn 的多模态检索 Web 应用，支持：
 
-| 练习 | 文件与方法 | 保留的步骤空位 | 内容 |
-| --- | --- | ---: | --- |
-| TODO-01 | `image_encoder.py` / `ImageEncoder.patchify` | 3 | Patch 分块与轴顺序 |
-| TODO-02 | `image_encoder.py` / `MultiHeadAttention.split_heads` | 2 | 多头拆分 |
-| TODO-03 | `image_encoder.py` / `MultiHeadAttention.__call__` | 11 | Q/K/V、注意力分数、系数与输出 |
-| TODO-04 | `image_encoder.py` / `TransformerBlock.__call__` | 8 | Norm、MLP 与两次残差 |
-| TODO-05 | `image_encoder.py` / `ImageEncoder.embed` | 3 | Patch 投影、CLS 与位置 |
-| TODO-06 | `image_encoder.py` / `ImageEncoder.__call__` | 7 | 图像编码与单位化 |
-| TODO-07 | `text_encoder.py` / `TextEncoder.__call__` | 4 | 因果文本编码与 EOT 池化 |
-| TODO-08 | `clip.py` / `CLIP.similarity` | 1 | 图文相似度 |
-| TODO-09 | `clip.py` / `CLIP.contrastive_loss` | 6 | 对称 CLIP 目标函数 |
+- 文字搜图（Text → Image）
+- 上传图片搜配文（Image → Caption）
+- Matplotlib 匹配分数柱状图，最高分高亮
 
-## 环境与运行
+---
 
-使用 Python 3.9 或更新版本；仅需 NumPy 和 Pillow。无需 GPU。先安装依赖，再在本 README 所在目录运行命令：
+## 1. 环境依赖
+
+Python 3.9 或更新版本。在项目根目录执行：
 
 ```bash
 python -m pip install -r requirements.txt
-python -B test.py --check
-python -B test.py --text "a person riding a bicycle"
-python -B test.py --image "demo_data/images/n24_017ea726-ccc3-5ace-840d-11dac408bbea.jpg"
-python -B test.py --interactive
-python -B test.py --text "a basketball player" --output results
 ```
 
-直接运行 `python -B test.py` 会进入连续交互，输入 `q` 退出。文搜图返回最佳图片路径；图搜文返回最佳 caption 和 headline。学生版尚未完成时会以退出码 2 提示首个缺失步骤；填完后再运行完整检查。可以从其他目录用脚本的相对路径启动，模型和演示数据会按脚本位置查找；查询图片及 `--output` 路径按当前工作目录解释。
+`requirements.txt` 包含：
 
-## 复用已完成的 P1 图像编码器
+```text
+numpy>=1.24
+Pillow>=10
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+matplotlib>=3.7
+```
 
-如果已经完成并通过 P1 检查，可将**自己完成的 P1 `image_encoder.py`** 与 P1 给定的 **`helpers.py`** 一起复制到本目录，覆盖对应文件。两版 P4 都已附带同一份给定 `helpers.py`，它是 P1 的数值辅助代码，供复用时直接导入。
+---
 
-`ImageEncoder(weights)`、`LayerNorm`、`TransformerBlock(weights, prefix, heads)` 及 `causal` 开关保持兼容。覆盖后继续使用本包完整的 `openclip.npz`，并运行 `python -B test.py --check`；P1 的仅图像参数文件不能替换它。保留本包 `text_encoder.py`、`clip.py` 和预处理/检查入口，继续完成 TODO-07 至 TODO-09。基础学生包仍保留原九组、45 处空位；复用自己已完成的 P1 是另一条完成图像部分的路径。
+## 2. 模型权重说明（重要）
 
-## 模型与文件
+本仓库未上传课程提供的大权重文件 `openclip.npz`。  
+复现前请将课程发放的 **`openclip.npz`** 放到本项目根目录，与 `clip.py`、`test.py` 同级：
 
-图像输入为 `[B,3,224,224]`，文本输入为 `[B,77]`；图像和文本各输出归一化的 `[B,512]`。使用现有完整微调权重，图像塔 12 层、宽度 768、12 个头；文本塔 12 层、宽度 512、8 个头。保留原有英文 Step 注释及尺寸约定，使用基础 NumPy 与 Python 完成题目。
+```text
+project4-multimodal-student/
+├── openclip.npz        <-- 放在这里
+├── clip.py
+├── image_encoder.py
+├── text_encoder.py
+├── test.py
+├── build_gallery.py
+├── app.py
+├── demo_data/
+└── gallery/
+```
 
-- 六个原始 Python 模块：图像/文本预处理、图像/文本编码、CLIP 运算、检索与检查入口；另附给定 `helpers.py`，供复用完成的 P1 图像编码器。
-- `openclip.npz`：原有完整图像与文本参数及 BPE merges，两版相同。不要用 P1 的仅图像权重替代。
-- `requirements.txt`：NumPy、Pillow；其余依赖来自 Python 标准库。
-- 根目录 `data.csv`：原始 20,000 条记录，字节不变；用于保留完整数据来源。
-- `demo_data/data.csv`：按既有十条案例顺序抽取的完整源记录，包含原始文本、网址与图片 SHA-256。
-- `demo_data/images/`、`cases.json`、`reference.npz`：完整的十案例本地运行材料，参考来自已有教师 FP32 文件。
-- `SOURCE-MANIFEST.json`：每个文件的来源、SHA-256、复制/链接动作与有意改动。
+---
 
-本便携发放包只附十条演示的图片与运行材料；`test.py` 的外部 `--full-gallery` 模式已移除。根 CSV 保留 20,000 条原始记录，并不表示随包附带全部图片或全量候选特征。训练工程及大数据训练材料未附带；这里保留原推理与目标函数练习。
+## 3. 数值与检索检查（必须通过）
 
-运行、检查均使用本地文件，无需联网。十个精选案例用于代码核对，不代表完整数据集准确率。请保留整个目录结构，并将 `openclip.npz` 与六个原始模块及 `helpers.py` 置于同一目录；`demo_data/` 不可拆走。数据恢复说明见 [demo_data/README.md](demo_data/README.md)。
+```bash
+python -B test.py --check
+```
 
-## 完成与提交
+预期输出：
 
-依据每个空位旁的 Step 说明实现计算，并运行独立参考与十案例检查。记录运行方法、检查结果、主要维度变化及调试过程；保留原九组练习。评分、报告、展示及截止时间以课程已发布要求为准。
+```text
+PASS: image/text embeddings agree with teacher FP32 reference
+PASS: symmetric CLIP loss = ...
+...
+Passed 10/10 curated examples; 10 candidates; this is not dataset accuracy.
+```
 
-学生包不包含完整实现或逐步答案。
+该检查会重新计算 10 条演示数据的图像/文本特征，并与教师 FP32 参考特征比对，同时验证 5 个文搜图案例和 5 个图搜文案例。
+
+---
+
+## 4. 构建图库数据库
+
+仓库中的 `gallery/` 已包含预生成的记录与特征。如需从头重建：
+
+```bash
+python build_gallery.py
+```
+
+生成文件：
+
+```text
+gallery/records.json
+gallery/img_features.npy
+gallery/text_features.npy
+```
+
+每条图库记录保存：
+
+- `img`：图片路径
+- `text` / `caption` / `headline`：文本信息
+- `img_feature`：512 维归一化图像特征
+- `text_feature`：512 维归一化文本特征
+
+---
+
+## 5. 启动 Web 应用
+
+```bash
+uvicorn app:app --reload --host 127.0.0.1 --port 8000
+```
+
+浏览器打开：
+
+```text
+http://127.0.0.1:8000
+```
+
+如果 `gallery/` 不存在，首次请求会自动调用 `build_gallery.py` 构建。
+
+---
+
+## 6. Web 功能测试
+
+### 文字搜图
+
+输入：
+
+```text
+a panda
+```
+
+点击 **Search Photos**。
+
+预期：
+
+- Top-1 返回 Row 08 的熊猫图片；
+- 匹配分数约 `0.713`；
+- 下方分数柱状图第 8 根柱子高亮。
+
+### 图片搜配文
+
+在 **Image → Caption Search** 上传：
+
+```text
+demo_data/images/n24_017ea726-ccc3-5ace-840d-11dac408bbea.jpg
+```
+
+预期：
+
+- Top-1 返回 Row 08 的 caption / headline；
+- 匹配分数约 `0.812`；
+- 分数柱状图第 8 根柱子高亮。
+
+---
+
+## 7. 命令行与交互模式
+
+```bash
+python -B test.py --text "a panda"
+python -B test.py --image "demo_data/images/n24_017ea726-ccc3-5ace-840d-11dac408bbea.jpg"
+python -B test.py --interactive
+```
+
+交互模式下输入文字或图片路径查询，输入 `q` 退出。
+
+---
+
+## 8. 核心实现说明
+
+- `image_encoder.py`：TODO-01 至 TODO-06，Patch 分块、多头注意力、Transformer Block、CLS 池化与单位化；
+- `text_encoder.py`：TODO-07，因果文本 Transformer、EOT 池化、投影与单位化；
+- `clip.py`：TODO-08、TODO-09，图文相似度与对称 CLIP 对比损失；
+- `build_gallery.py`：构建本地图库 JSON + NumPy 特征；
+- `app.py`：FastAPI 检索页面、文字搜图、图片搜文和 Matplotlib 分数图。
+
+主要维度变化：
+
+- 图像：`[B,3,224,224] → [B,49,3072] → [B,50,768] → [B,512]`
+- 文本：`[B,77] → [B,77,512] → EOT 池化 → [B,512]`
+- 相似度：`query_feature @ img_feature` 或 `query_feature @ text_feature`
+
+---
+
+## 9. 目录结构
+
+```text
+.
+├── app.py
+├── build_gallery.py
+├── clip.py
+├── helpers.py
+├── image_encoder.py
+├── preprocess_image.py
+├── preprocess_text.py
+├── test.py
+├── requirements.txt
+├── demo_data/
+│   ├── cases.json
+│   ├── reference.npz
+│   ├── data.csv
+│   └── images/
+├── gallery/
+│   ├── records.json
+│   ├── img_features.npy
+│   └── text_features.npy
+└── README.md
+```
+
+---
+
+## 10. 复现命令汇总
+
+```bash
+python -m pip install -r requirements.txt
+# 将课程提供的 openclip.npz 放到项目根目录
+python -B test.py --check
+python build_gallery.py
+uvicorn app:app --reload --host 127.0.0.1 --port 8000
+```
